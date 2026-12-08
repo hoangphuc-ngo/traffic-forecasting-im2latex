@@ -126,7 +126,7 @@ At startup, `train` deletes the managed configuration folders (12h/24h × comple
 
 Coverage consists of `candidates` (windows considered), `predictable` (complete inputs) and `evaluable` (complete inputs and all 5 real labels). The test set was seen in earlier experiments, so the new results are a continued evaluation on the same period.
 
-## Current results (seed 42)
+## Results
 
 The numbers come from `artifacts/comparison.json` of the latest full training run, not an average over several seeds. The later code simplification was checked for equivalent data output and with trial train/predict runs; the full training has not been rerun since the simplification.
 
