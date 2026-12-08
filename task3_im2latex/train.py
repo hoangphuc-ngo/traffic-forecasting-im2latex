@@ -25,13 +25,13 @@ ds = load_data()
 train_formulas = ds["train"]["formula"]
 val_formulas = ds["val"]["formula"]
 print("Train:", len(train_formulas), "| Val:", len(val_formulas))
-print("Cong thuc dau tien:", train_formulas[0])
+print("First formula:", train_formulas[0])
 
 counts = Counter(t for f in train_formulas for t in f.split())
 id_to_token = SPECIALS + sorted(counts, key=lambda t: (-counts[t], t))
 token_to_id = {t: i for i, t in enumerate(id_to_token)}
 (ARTIFACTS / "vocab.json").write_text(json.dumps(id_to_token, ensure_ascii=False), encoding="utf-8")
-print("So token trong tu dien:", len(id_to_token))
+print("Vocabulary size:", len(id_to_token))
 
 Y_train = np.array([encode(f, token_to_id) for f in train_formulas], dtype="int32")
 Y_val = np.array([encode(f, token_to_id) for f in val_formulas], dtype="int32")
@@ -59,6 +59,6 @@ history = {key: [float(v) for v in values] for key, values in history.history.it
 
 y_pred = greedy_decode(encoder, decoder_step, X_val[0][:5], id_to_token)
 for i in range(5):
-    print("Thuc te:", " ".join(val_formulas[i].split()))
-    print("Du bao: ", y_pred[i], "\n")
+    print("Actual:   ", " ".join(val_formulas[i].split()))
+    print("Predicted:", y_pred[i], "\n")
 print("Saved to", ARTIFACTS)

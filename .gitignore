@@ -8,14 +8,14 @@ wheels/
 
 # Virtual environments
 .venv
-.env 
+.env
 
-# data
+# Jupyter
+.ipynb_checkpoints/
+
+# Datasets: data/ (Task 3) and task2_forecasting/data/ (Task 2)
 data/
 
-# Task 3 outputs (trained on Kaggle, not pushed)
+# Training outputs, not pushed (Task 3 was trained on Kaggle)
+task2_forecasting/artifacts/
 task3_im2latex/artifacts/
-
-.ipynb_checkpoints/
-/task2_forecasting/data/
-/task2_forecasting/artifacts/

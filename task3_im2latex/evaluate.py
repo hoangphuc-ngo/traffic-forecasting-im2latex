@@ -60,7 +60,7 @@ keep = [i for i, f in enumerate(formulas) if f.split()]
 y_true = [formulas[i].split() for i in keep]
 lengths = [len(r) for r in y_true]
 X = to_gray_array(ds)[keep]
-print("Test:", len(keep), "anh | bo", len(formulas) - len(keep), "cong thuc rong | beam size:", BEAM)
+print("Test:", len(keep), "images | dropped", len(formulas) - len(keep), "empty formulas | beam size:", BEAM)
 
 results = {}
 for name, (cell, use_attention) in MODELS.items():

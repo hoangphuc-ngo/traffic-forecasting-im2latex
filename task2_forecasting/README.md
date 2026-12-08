@@ -1,10 +1,10 @@
-# Task 2 — Dự báo lưu lượng giao thông I-94
+# Task 2 — I-94 Traffic Volume Forecasting
 
-Dùng 12 hoặc 24 giờ lịch sử để dự báo traffic_volume trong 5 giờ liên tiếp.
+Uses 12 or 24 hours of history to forecast `traffic_volume` for the next 5 consecutive hours.
 
-## Chạy chương trình
+## Running
 
-Chạy từ thư mục gốc dự án. Chuẩn bị CSV tại task2_forecasting/data/raw/Metro_Interstate_Traffic_Volume.csv.
+Run from the project root. Place the CSV at `task2_forecasting/data/raw/Metro_Interstate_Traffic_Volume.csv`.
 
 ```powershell
 uv sync --locked
@@ -14,89 +14,89 @@ python -m task2_forecasting.train
 python -m task2_forecasting.evaluate
 ```
 
-preprocessing tạo data/processed/traffic_hourly.csv. Train tự tạo bảng nếu chưa tồn tại. Khi CSV gốc thay đổi, chạy lại preprocessing. Folder data được lưu cục bộ, teammate cần chuẩn bị CSV gốc.
+`preprocessing` creates `task2_forecasting/data/processed/traffic_hourly.csv`. `train` creates the table itself if it does not exist yet. Rerun `preprocessing` when the raw CSV changes. The data folder is not pushed to git, so you need to provide the raw CSV yourself.
 
-## Pipeline và các file
+## Pipeline and files
 
 ```text
-CSV gốc → preprocessing.py → bảng processed theo giờ
-       → thống kê train và tạo cửa sổ → train.py gọi model.py
-       → validation chọn cấu hình → train phiên bản bỏ attention
-       → evaluate.py dùng metrics.py đánh giá test → artifacts/
+Raw CSV → preprocessing.py → hourly processed table
+       → train statistics and windows → train.py calls model.py
+       → validation selects the configuration → train the no-attention version
+       → evaluate.py uses metrics.py to evaluate on test → artifacts/
 ```
 
-predict.py dùng cùng logic xử lý đặc trưng và thống kê đã lưu để dự báo dữ liệu mới.
+`predict.py` uses the same feature processing and the saved statistics to forecast new data.
 
-## Tạo bảng processed
+## Building the processed table
 
-CSV gốc có 48.204 dòng, tương ứng 40.575 giờ quan sát. Lưới đầy đủ có 52.551 giờ, gồm 11.976 giờ thiếu lưu lượng.
+The raw CSV has 48,204 rows, covering 40,575 observed hours. The full hourly grid has 52,551 hours, including 11,976 hours with missing traffic volume.
 
-| Cột | Cách xử lý |
+| Column | Handling |
 |---|---|
-| date_time | Chấp nhận ISO hoặc tháng/ngày/năm (có hoặc không có giây), kiểm tra đúng giờ, gom thời điểm trùng, dựng lưới mỗi giờ một dòng. |
-| traffic_volume | Kiểm tra số nguyên không âm. Giá trị cùng giờ phải thống nhất, nếu mâu thuẫn thì báo lỗi. Giờ thiếu giữ NaN. |
-| temp | Đánh dấu giá trị ≤ 0 K là thiếu, lấy trung vị hợp lệ cùng giờ. |
-| rain_1h | Đánh dấu giá trị âm và 9831.3 là thiếu, lấy trung vị cùng giờ. Giữ giá trị 0. |
-| snow_1h | Đánh dấu giá trị âm là thiếu, lấy trung vị cùng giờ. Giữ giá trị 0. |
-| clouds_all | Giữ khoảng 0–100%, lấy trung vị hợp lệ cùng giờ. |
-| weather_main | Multi-hot theo giờ. Rain và Drizzle cùng xuất hiện thì bật cả hai cột. |
-| weather_main_missing | Bằng 1 khi toàn bộ cột loại thời tiết của giờ đó bằng 0. |
-| holiday | Tạo is_holiday. Ngày có nhãn lễ được gán 1 cho mọi giờ trong ngày. |
-| weather_description | Loại khỏi bảng. |
+| `date_time` | Accepts ISO or month/day/year (with or without seconds), merges duplicate timestamps, builds a grid with one row per hour. |
+| `traffic_volume` | Converted to numbers; values that cannot be parsed become NaN. For duplicate timestamps, the first non-missing value is kept. Missing hours stay NaN. |
+| `temp` | Marks values ≤ 0 K as missing, takes the median of valid values in the same hour. |
+| `rain_1h` | Marks negative values and 9831.3 as missing, takes the median in the same hour. Keeps 0 values. |
+| `snow_1h` | Marks negative values as missing, takes the median in the same hour. Keeps 0 values. |
+| `clouds_all` | Keeps the 0–100% range, takes the median of valid values in the same hour. |
+| `weather_main` | Multi-hot per hour. When `Rain` and `Drizzle` occur together, both columns are set. |
+| `weather_main_missing` | Equals 1 when all weather-type columns of that hour are 0. |
+| `holiday` | Creates `is_holiday`. A day with a holiday label gets 1 for every hour of that day. |
+| `weather_description` | Dropped from the table. |
 
-Bảng processed giữ các số đo còn thiếu. Điền thiếu và chuẩn hóa được áp dụng khi tạo đầu vào model.
+The processed table keeps missing measurements. Imputation and standardization are applied when building model inputs.
 
-## Chia tập và tạo cửa sổ
+## Splits and windows
 
-| Tập | Thời gian của nhãn |
+| Split | Label time |
 |---|---|
-| Train | Trước 2017-05-10 05:00 |
-| Validation | Từ 2017-05-10 05:00 đến trước 2018-01-19 15:00 |
-| Test | Từ 2018-01-19 15:00 đến cuối dữ liệu |
+| Train | Before 2017-05-10 05:00 |
+| Validation | From 2017-05-10 05:00 to before 2018-01-19 15:00 |
+| Test | From 2018-01-19 15:00 to the end of the data |
 
-Cửa sổ trượt mỗi lần một giờ, gồm 12/24 giờ lịch sử và 5 giờ nhãn. Cả 5 nhãn phải thuộc cùng một tập. Lịch sử có thể bắt đầu ở cuối tập trước. Thiếu bất kỳ nhãn lưu lượng nào sẽ loại cả cửa sổ khỏi train hoặc đánh giá.
+Windows slide one hour at a time and contain 12/24 hours of history and 5 hours of labels. All 5 labels must belong to the same split. The history may start at the end of the previous split. A window with any missing traffic label is excluded from training and evaluation.
 
-| Phương pháp | Xử lý lưu lượng thiếu trong lịch sử |
+| Method | Handling of missing traffic in the history |
 |---|---|
-| complete | Chỉ giữ cửa sổ có đủ số đo. |
-| hybrid | Cho phép thiếu tối đa 1 giờ. Ở giữa lấy trung bình hai giờ kề trong lịch sử, ở biên dùng trung vị thứ–giờ từ train. |
-| profile | Cho phép thiếu tối đa 1 giờ, điền bằng trung vị thứ–giờ từ train. |
+| `complete` | Keeps only windows with complete measurements. |
+| `hybrid` | Allows at most 1 missing hour. Inside the history, uses the mean of the two neighboring hours; at the edges, uses the weekday–hour median from train. |
+| `profile` | Allows at most 1 missing hour, filled with the weekday–hour median from train. |
 
-Nếu nhóm thứ–giờ không có số đo train, trung vị profile lấy từ nhóm ngày thường/cuối tuần cùng giờ; nếu vẫn rỗng thì dùng trung vị lưu lượng toàn train.
+If a weekday–hour group has no train measurements, the profile median is taken from the weekday/weekend group at the same hour; if that is still empty, the median traffic volume over all of train is used.
 
-Lưu lượng được chuẩn hóa bằng trung bình và độ lệch chuẩn của số đo thật trong train. Bốn biến thời tiết số được điền bằng trung vị train rồi chuẩn hóa bằng trung bình và độ lệch chuẩn train. Giữ cờ thiếu cho từng biến. Thống kê được lưu để dùng lại ở validation, test và dự báo.
+Traffic volume is standardized with the mean and standard deviation of the real train measurements. The four numeric weather variables are filled with the train median, then standardized with the train mean and standard deviation. A missing flag is kept for each variable. The statistics are saved for reuse in validation, test and forecasting.
 
-Tên loại thời tiết hiện được xác định từ toàn bộ bảng processed. Nhãn lễ được lan theo ngày từ CSV. Khi triển khai, cần cung cấp lịch lễ đã biết tại thời điểm dự báo.
+Weather type names are currently derived from the whole processed table. Holiday labels are spread by day from the CSV. In deployment, the holiday calendar known at forecast time must be provided.
 
-## Đầu vào và model
+## Inputs and model
 
-| Đầu vào | Đặc trưng | Kích thước mỗi mẫu |
+| Input | Features | Shape per sample |
 |---|---|---|
-| Encoder | Lưu lượng, cờ thiếu lưu lượng, 4 sin/cos giờ và thứ, is_holiday, 4 biến thời tiết số, 4 cờ thiếu tương ứng, 11 loại thời tiết, weather_main_missing | 12 × 27 hoặc 24 × 27 |
-| Decoder | hour_sin, weekday_sin, hour_cos, weekday_cos, is_holiday | 5 × 5 |
-| Nhãn | 5 lưu lượng thực đo, chuẩn hóa khi train | 5 |
+| Encoder | Traffic volume, traffic missing flag, 4 hour and weekday sin/cos, `is_holiday`, 4 numeric weather variables, 4 matching missing flags, 11 weather types, `weather_main_missing` | 12 × 27 or 24 × 27 |
+| Decoder | `hour_sin`, `weekday_sin`, `hour_cos`, `weekday_cos`, `is_holiday` | 5 × 5 |
+| Label | 5 measured traffic volumes, standardized during training | 5 |
 
 ```text
-Lịch sử → Encoder GRU(24) → toàn bộ trạng thái → Attention
-                       → trạng thái cuối → Decoder GRU(24)
-Lịch tương lai ───────────────────────────→ Decoder
+History → Encoder GRU(24) → all states → Attention
+                       → final state → Decoder GRU(24)
+Future calendar ──────────────────────────→ Decoder
 Decoder + context → Concatenate → Dense(1) → Reshape(5)
 ```
 
-Attention dùng trạng thái decoder làm query, trạng thái encoder làm key/value và hệ số scale học được. Phiên bản bỏ attention đưa chuỗi decoder trực tiếp qua Dense(1). Đầu ra được đổi về xe/giờ rồi chặn dưới tại 0 bằng `maximum(prediction, 0)` trước khi chấm điểm validation/test hoặc xuất dự báo. Loss khi train vẫn là MSE trên thang chuẩn hóa, không áp dụng bước chặn này.
+Attention uses the decoder states as the query, the encoder states as key/value, and a learned scale factor. The no-attention version passes the decoder sequence directly to Dense(1). The output is converted back to vehicles/hour and clipped at 0 with `maximum(prediction, 0)` before validation/test scoring or forecast output. The training loss is still MSE on the standardized scale, without this clipping.
 
-## Huấn luyện và chọn cấu hình
+## Training and configuration selection
 
-1. Train 6 cấu hình có attention, kết hợp 12/24 giờ với complete/hybrid/profile.
-2. Lấy giao các thời điểm bắt đầu dự báo hợp lệ của cả 6 cấu hình, tính `selection_MAE` trên cùng các cửa sổ validation này và chọn giá trị thấp nhất. Khi bằng MAE, ưu tiên cấu hình có nhiều cửa sổ validation hợp lệ hơn. Test không được dùng để chọn cấu hình.
-3. Train lại cấu hình được chọn với attention tắt.
-4. Đánh giá hai phiên bản trên cùng cửa sổ test.
+1. Train 6 attention configurations, combining 12/24 hours with complete/hybrid/profile.
+2. Take the intersection of valid forecast start times across all 6 configurations, compute `selection_MAE` on these shared validation windows and pick the lowest value. On equal MAE, prefer the configuration with more valid validation windows. Test is not used for selection.
+3. Retrain the selected configuration with attention turned off.
+4. Evaluate both versions on the same test windows.
 
-Tổng cộng 7 lượt. Mỗi lượt đặt lại seed 42, dùng Adam, MSE, batch size 256, tối đa 20 epoch. Early stopping theo val_loss với patience 3 và khôi phục trọng số tốt nhất.
+7 runs in total. Each run resets seed 42 and uses Adam, MSE, batch size 256 and at most 20 epochs. Early stopping on `val_loss` with patience 3, restoring the best weights.
 
-MAE tổng thể (`overall.MAE`) vẫn tính trên toàn bộ cửa sổ hợp lệ riêng của từng cấu hình để báo cáo hiệu năng và độ bao phủ. Chỉ `selection_MAE` trên giao chung được dùng để chọn cấu hình; `selection_windows` ghi số cửa sổ chung. Báo cáo bổ sung `paired_lookback_MAE` trên giao thời điểm validation giữa 12h và 24h của từng phương pháp, cùng `missing_history` cho nhóm có lưu lượng lịch sử thiếu. Phiên bản không attention chỉ dùng để so sánh sau khi chọn, không tham gia vòng chọn 6 cấu hình.
+The overall MAE (`overall.MAE`) is still computed on each configuration's own valid windows, to report performance and coverage. Only `selection_MAE` on the shared intersection is used for selection; `selection_windows` records the number of shared windows. The report also includes `paired_lookback_MAE` on the intersection of validation times between 12h and 24h for each method, and `missing_history` for the group with missing traffic history. The no-attention version is only used for comparison after selection and does not take part in selecting among the 6 configurations.
 
-## Kết quả và artifacts
+## Results and artifacts
 
 ```text
 artifacts/
@@ -106,65 +106,65 @@ artifacts/
 ├── 24h_complete_attention/
 ├── 24h_hybrid_attention/
 ├── 24h_profile_attention/
-├── <cấu hình được chọn>_no_attention/
+├── <selected configuration>_no_attention/
 └── comparison.json
 ```
 
-| File | Nội dung |
+| File | Contents |
 |---|---|
-| comparison.json | Tổng hợp validation, cấu hình được chọn, quy tắc chọn, kết quả và coverage test. |
-| model.keras | Model và trọng số đã học của từng cấu hình. |
-| preprocessing.json | Thống kê train, thứ tự cột, lookback, phương pháp điền và cờ attention. |
-| history.json | loss và val_loss từng epoch. |
-| loss.png | Biểu đồ train/validation loss riêng của từng cấu hình. |
-| loss_comparison.png | Biểu đồ tổng hợp cả 7 cấu hình tại gốc artifacts; mỗi cấu hình một màu, train nét liền, validation nét đứt. Tự tạo sau khi train xong cấu hình không attention. Loss là MSE trên thang chuẩn hóa, không phải MAE xe/giờ. |
-| validation.json | Chỉ số validation của từng cấu hình. |
-| test.json | Chỉ số test của hai phiên bản được so sánh cuối. |
-| test_predictions.npz | actual, predicted, target_times và groups để phân tích hoặc vẽ biểu đồ. |
+| `comparison.json` | Validation summary, selected configuration, selection rule, test results and coverage. |
+| `model.keras` | Model and trained weights of each configuration. |
+| `preprocessing.json` | Train statistics, column order, lookback, imputation method and attention flag. |
+| `history.json` | `loss` and `val_loss` for each epoch. |
+| `loss.png` | Train/validation loss plot of each configuration. |
+| `loss_comparison.png` | Combined plot of all 7 configurations at the artifacts root; one color per configuration, solid line for train, dashed for validation. Created automatically after the no-attention configuration finishes training. The loss is MSE on the standardized scale, not MAE in vehicles/hour. |
+| `validation.json` | Validation metrics of each configuration. |
+| `test.json` | Test metrics of the two versions compared at the end. |
+| `test_predictions.npz` | `actual`, `predicted`, `target_times` and `groups` for analysis or plotting. |
 
-Khi bắt đầu, train xóa các thư mục cấu hình được quản lý (12h/24h × complete/hybrid/profile × attention/no_attention) và `comparison.json` cũ, rồi tạo kết quả mới. Sao lưu artifacts trước nếu cần giữ lần chạy trước. Chạy module evaluate chỉ đọc `comparison.json` để in bảng, không chạy lại suy luận; việc tính và lưu chỉ số do train gọi hàm `evaluate()` thực hiện. MAE và RMSE có đơn vị xe/giờ; R² và NSE không có đơn vị. Các chỉ số được tính sau khi đổi dự báo về thang lưu lượng gốc, theo tổng thể, từng giờ dự báo và nhóm complete/interior/first/last. R² và NSE dùng cùng công thức nên trùng nhau, giá trị không xác định khi nhãn có phương sai bằng 0. Chỉ số gộp trải phẳng cả 5 giờ, mỗi cặp dự báo–quan sát có cùng trọng số.
+At startup, `train` deletes the managed configuration folders (12h/24h × complete/hybrid/profile × attention/no_attention) and the old `comparison.json` and `loss_comparison.png`, then writes new results. Back up `artifacts/` first if you need to keep the previous run. Running the `evaluate` module only reads `comparison.json` to print tables and does not rerun inference; metrics are computed and saved when `train` calls `evaluate()`. MAE and RMSE are in vehicles/hour; R² and NSE have no unit. Metrics are computed after converting forecasts back to the original traffic scale: overall, per forecast hour, and per group `complete`/`interior`/`first`/`last`. R² and NSE use the same formula, so they are identical, and they are undefined when the labels have zero variance. Aggregate metrics flatten all 5 hours, so every forecast–observation pair has the same weight.
 
-Coverage gồm candidates (số cửa sổ được xét), predictable (đủ đầu vào), evaluable (đủ đầu vào và 5 nhãn thật). Tập test đã được xem trong các thí nghiệm trước, kết quả mới là đánh giá tiếp nối trên cùng giai đoạn.
+Coverage consists of `candidates` (windows considered), `predictable` (complete inputs) and `evaluable` (complete inputs and all 5 real labels). The test set was seen in earlier experiments, so the new results are a continued evaluation on the same period.
 
-## Kết quả hiện tại (seed 42)
+## Current results (seed 42)
 
-Số liệu lấy từ `artifacts/comparison.json` của lần train đầy đủ gần nhất, không phải trung bình nhiều seed. Việc tối giản code sau đó đã được kiểm tra đầu ra dữ liệu tương đương và chạy thử train/predict; chưa train lại toàn bộ sau lần tối giản.
+The numbers come from `artifacts/comparison.json` of the latest full training run, not an average over several seeds. The later code simplification was checked for equivalent data output and with trial train/predict runs; the full training has not been rerun since the simplification.
 
-MAE/RMSE có đơn vị xe/giờ. MAE chọn cấu hình được tính trên 5.747 cửa sổ chung; MAE/RMSE tổng thể dùng số cửa sổ riêng ghi trong bảng.
+MAE/RMSE are in vehicles/hour. The selection MAE is computed on 5,747 shared windows; the overall MAE/RMSE use each configuration's own number of windows shown in the table.
 
-| Cấu hình | Cửa sổ validation | MAE | RMSE | MAE chọn cấu hình |
+| Configuration | Validation windows | MAE | RMSE | Selection MAE |
 |---|---:|---:|---:|---:|
-| 12h_complete_attention | 5886 | 263.224 | 388.448 | 262.835 |
-| 12h_hybrid_attention | 5990 | 254.458 | 377.953 | 254.318 |
-| 12h_profile_attention | 5990 | 254.781 | 378.306 | 254.614 |
-| 24h_complete_attention | 5747 | 245.564 | 371.561 | 245.564 |
-| 24h_hybrid_attention | 5942 | 240.940 | 367.593 | 242.093 |
-| 24h_profile_attention | 5942 | 240.878 | 367.456 | 242.040 |
-| 24h_profile_no_attention | 5942 | 246.339 | 369.779 | — |
+| `12h_complete_attention` | 5886 | 263.224 | 388.448 | 262.835 |
+| `12h_hybrid_attention` | 5990 | 254.458 | 377.953 | 254.318 |
+| `12h_profile_attention` | 5990 | 254.781 | 378.306 | 254.614 |
+| `24h_complete_attention` | 5747 | 245.564 | 371.561 | 245.564 |
+| `24h_hybrid_attention` | 5942 | 240.940 | 367.593 | 242.093 |
+| `24h_profile_attention` | 5942 | 240.878 | 367.456 | 242.040 |
+| `24h_profile_no_attention` | 5942 | 246.339 | 369.779 | — |
 
-Cấu hình được chọn: **24h_profile_attention**. Profile chỉ hơn hybrid khoảng 0,054 xe/giờ trên giao validation, nên không kết luận profile vượt trội rõ rệt từ một seed.
+Selected configuration: **`24h_profile_attention`**. Profile beats hybrid by only about 0.054 vehicles/hour on the validation intersection, so one seed is not enough to conclude that profile is clearly better.
 
-| Cấu hình test | Cửa sổ | MAE | RMSE | R² = NSE |
+| Test configuration | Windows | MAE | RMSE | R² = NSE |
 |---|---:|---:|---:|---:|
-| 24h_profile_attention | 5993 | 223.037 | 334.646 | 0.971 |
-| 24h_profile_no_attention | 5993 | 225.883 | 331.348 | 0.972 |
+| `24h_profile_attention` | 5993 | 223.037 | 334.646 | 0.971 |
+| `24h_profile_no_attention` | 5993 | 225.883 | 331.348 | 0.972 |
 
-Hai phiên bản dùng cùng 5.993 cửa sổ test (98,2% trong 6.101 cửa sổ được xét), tương ứng 29.965 cặp dự báo–nhãn. Attention có MAE thấp hơn, còn phiên bản không attention có RMSE thấp hơn.
+Both versions use the same 5,993 test windows (98.2% of the 6,101 windows considered), i.e. 29,965 forecast–label pairs. Attention has the lower MAE, while the no-attention version has the lower RMSE.
 
-## Dự báo
+## Forecasting
 
-Ví dụ với model đã lưu, chạy từ thư mục gốc.
+Example with a saved model, run from the project root.
 
 ```powershell
 python -m task2_forecasting.predict --model-dir task2_forecasting/artifacts/24h_profile_attention --csv task2_forecasting/data/raw/Metro_Interstate_Traffic_Volume.csv
 ```
 
-predict lấy 12/24 giờ cuối theo model, xử lý đặc trưng bằng thống kê đã lưu, rồi in JSON gồm 5 giờ ngay sau mốc cuối CSV và lưu lượng dự báo. Lịch sử thiếu lưu lượng vượt ngưỡng sẽ gây lỗi.
+`predict` takes the last 12/24 hours depending on the model, processes the features with the saved statistics, then prints JSON with the 5 hours right after the last CSV timestamp and their forecast traffic volume. Missing traffic hours in the history are filled with the model's method; unlike training, the limit on missing hours is not checked.
 
-Thêm --holiday-date YYYY-MM-DD để cung cấp ngày lễ tương lai đã biết, có thể lặp cho nhiều ngày. Các ngày chưa có nhãn trong CSV hoặc tùy chọn này được xem là ngày thường.
+Add `--holiday-date YYYY-MM-DD` to provide a known future holiday; it can be repeated for several days. Days not labeled in the CSV or by this option are treated as regular days.
 
-## Nguồn dữ liệu
+## Data source
 
-Dữ liệu Metro Interstate Traffic Volume do John Hogue công bố năm 2019, theo giấy phép CC BY 4.0.
+The Metro Interstate Traffic Volume dataset was published by John Hogue in 2019 under the CC BY 4.0 license.
 
-[UCI Machine Learning Repository](https://doi.org/10.24432/C5X60B) · [Giấy phép CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+[UCI Machine Learning Repository](https://doi.org/10.24432/C5X60B) · [CC BY 4.0 license](https://creativecommons.org/licenses/by/4.0/)

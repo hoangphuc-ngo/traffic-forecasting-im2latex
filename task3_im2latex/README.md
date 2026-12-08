@@ -1,23 +1,23 @@
-# Nhận dạng công thức toán thành mã LaTeX (im2latex-100k)
+# Math Formula Images to LaTeX (im2latex-100k)
 
-Đầu vào là ảnh một công thức toán, đầu ra là chuỗi token LaTeX tương ứng. Ví dụ ảnh của $x^I(\sigma + 2\pi, \tau)$ cho ra `x ^ { I } ( \sigma + 2 \pi , \tau )`. So sánh hai mô hình: DenseNet + LSTM (Model 1) và DenseNet + LSTM + attention (Model 2). Phần mở rộng: bản thay LSTM bằng GRU của cả hai mô hình, và sinh chuỗi bằng beam search thay cho greedy.
+The input is an image of a math formula and the output is the corresponding sequence of LaTeX tokens. For example, the image of $x^I(\sigma + 2\pi, \tau)$ gives `x ^ { I } ( \sigma + 2 \pi , \tau )`. Two models are compared: DenseNet + LSTM (Model 1) and DenseNet + LSTM + attention (Model 2). Extensions: a GRU version of both models (replacing the LSTM), and beam search decoding instead of greedy.
 
-## Cách chạy
+## How to run
 
-Mỗi file chạy thẳng từ trên xuống, tham số là biến ở đầu file (đổi trực tiếp trong file rồi chạy lại). Các hàm dùng chung nằm trong `data.py` (đọc và chuẩn bị dữ liệu), `model.py` (kiến trúc mô hình) và `decode.py` (sinh chuỗi bằng greedy / beam search).
+Each file runs top to bottom, and its parameters are variables at the top of the file (edit them in the file and rerun). Shared functions live in `data.py` (loading and preparing data), `model.py` (model architecture) and `decode.py` (greedy / beam search decoding).
 
-| File | Việc |
+| File | Purpose |
 |---|---|
-| `get_latex_dataset.py` | Tải dataset vào `data/im2latex-100k/` (chỉ cần 1 lần) |
-| `eda.ipynb` | Notebook EDA: số ảnh, kích thước, nhãn rỗng, ảnh trắng, ảnh mẫu và thống kê token |
-| `data.py` | Đọc dataset, chuyển ảnh xám, mã hoá công thức |
-| `model.py` | Dựng encoder và decoder dùng chung trọng số |
-| `decode.py` | Sinh chuỗi từ ảnh bằng greedy / beam search |
-| `train.py` | Train 1 mô hình, chọn bằng `CELL` (`"lstm"` / `"gru"`) và `USE_ATTENTION` (`True` / `False`) |
-| `evaluate.py` | Đánh giá 4 mô hình trên tập test, chọn cách sinh chuỗi bằng `BEAM` (1 = greedy, 5 = beam search) |
-| `figures.py` | Vẽ hình cho báo cáo |
+| `get_latex_dataset.py` | Downloads the dataset to `data/im2latex-100k/` (needed only once) |
+| `eda.ipynb` | EDA notebook: image counts, sizes, empty labels, blank images, sample images and token statistics |
+| `data.py` | Loads the dataset, converts images to grayscale, encodes formulas |
+| `model.py` | Builds the encoder and the decoder with shared weights |
+| `decode.py` | Generates sequences from images with greedy / beam search |
+| `train.py` | Trains one model, selected by `CELL` (`"lstm"` / `"gru"`) and `USE_ATTENTION` (`True` / `False`) |
+| `evaluate.py` | Evaluates the 4 models on the test set; the decoding method is set by `BEAM` (1 = greedy, 5 = beam search) |
+| `figures.py` | Draws the figures for the report |
 
-Mở `eda.ipynb` trong Jupyter hoặc VS Code và chạy các cell từ trên xuống. Các file còn lại chạy từ thư mục gốc:
+Open `eda.ipynb` in Jupyter or VS Code and run the cells from top to bottom. Run the other files from the project root:
 
 ```powershell
 uv run python task3_im2latex/get_latex_dataset.py
@@ -26,87 +26,87 @@ uv run python task3_im2latex/evaluate.py
 uv run python task3_im2latex/figures.py
 ```
 
-**Đánh giá** trên tập test, sau khi đã chốt mô hình. Kết quả ghi vào `artifacts/eval_<tag>.json` (chỉ số tổng và theo độ dài công thức), với `<tag>` là `test` (greedy) hoặc `test_beam5`. Beam search chậm hơn greedy khoảng 3,5 lần.
+**Evaluation** is on the test set, run only after the models are finalized. Results are written to `task3_im2latex/artifacts/eval_<tag>.json` (overall metrics and metrics by formula length), where `<tag>` is `test` (greedy) or `test_beam5`. Beam search is about 3.5 times slower than greedy.
 
-**Hình cho báo cáo** (lưu PNG vào `artifacts/figures/`): đường loss của 4 mô hình (`training_curves.png`) và attention map của hai bản Model 2 (`attention_map_lstm.png`, `attention_map_gru.png`), chỉ cần trọng số và lịch sử train đã lưu trong `artifacts/`.
+**Report figures** (PNG, saved to `task3_im2latex/artifacts/figures/`): loss curves of the 4 models (`training_curves.png`) and attention maps of the two Model 2 versions (`attention_map_lstm.png`, `attention_map_gru.png`). They need the dataset, plus the vocabulary (`vocab.json`), training histories and weights saved in `task3_im2latex/artifacts/`.
 
-## Dữ liệu
+## Data
 
-Dùng nguyên cách chia của [yuntian-deng/im2latex-100k](https://huggingface.co/datasets/yuntian-deng/im2latex-100k), bản đã cắt sẵn của bộ dữ liệu IM2LATEX-100K (Deng et al., 2017).
+The original split of [yuntian-deng/im2latex-100k](https://huggingface.co/datasets/yuntian-deng/im2latex-100k) is used as is. It is a pre-cropped version of the IM2LATEX-100K dataset (Deng et al., 2017).
 
-| Tập | Số ảnh | Dùng để |
+| Split | Images | Used for |
 |---|---|---|
-| Train | 55.033 | Train mô hình, xây từ điển |
-| Val | 6.072 | Chọn epoch tốt nhất, giảm learning rate, dừng sớm |
-| Test | 6.810 | Đánh giá cuối. Bỏ 22 ảnh có nhãn rỗng, còn 6.788 ảnh |
+| Train | 55,033 | Training the models, building the vocabulary |
+| Val | 6,072 | Picking the best epoch, reducing the learning rate, early stopping |
+| Test | 6,810 | Final evaluation. 22 images with empty labels are dropped, leaving 6,788 |
 
-Mọi ảnh đều 320×64, công thức nằm góc trên trái và giữ nguyên tỉ lệ. Ảnh được chuyển sang ảnh xám, không resize. Công thức đã tách sẵn token bằng dấu cách: từ điển gồm 507 token của tập train và 4 token đặc biệt `<pad>`, `<start>`, `<end>`, `<unk>`. Công thức dài nhất trong train và val có 150 token, nên chuỗi dài 152 khi thêm `<start>` và `<end>`. Token không có trong train được thay bằng `<unk>`; val và test chỉ có 8 công thức mỗi tập chứa token như vậy. Riêng `{` và `}` chiếm 33,6% số token. Chi tiết: `eda.ipynb`.
+All images are 320×64, with the formula in the top-left corner at its original aspect ratio. Images are converted to grayscale and not resized. Formulas are already tokenized with spaces: the vocabulary has the 507 tokens of the training set plus 4 special tokens `<pad>`, `<start>`, `<end>`, `<unk>`. The longest formula in train and val has 150 tokens, so sequences are 152 long after adding `<start>` and `<end>`. Tokens not seen in train are replaced by `<unk>`; val and test each have only 8 formulas containing such tokens. `{` and `}` alone make up 33.6% of all tokens. Details: `eda.ipynb`.
 
-## Mô hình
+## Model
 
-**Encoder DenseNet**, theo poster của Zheng, Zhou và Hu (Stanford):
+**DenseNet encoder**, following the poster by Zheng, Zhou and Hu (Stanford):
 
-- Lớp đầu: conv 3×3, 64 kênh, BN, ReLU, max pooling 2×2.
-- 4 khối dense, mỗi khối 4 lớp BN–ReLU–conv 1×1 (4g kênh)–BN–ReLU–conv 3×3 (g kênh), với growth rate g lần lượt là 16, 32, 32, 32. Mỗi lớp nhận đặc trưng của mọi lớp trước nên giữ được chi tiết nhỏ như chỉ số trên và dưới.
-- Giữa các khối chỉ có BN và max pooling (2,2), (2,1), (1,2). Ảnh thu nhỏ đúng 8 lần, thành lưới 8×40 với 64 + 4·(16+32+32+32) = 512 kênh.
-- Lưới được trải thành 320 vector, chiếu về 512 chiều và cộng vector vị trí học được.
-- Mọi lớp BN dùng momentum 0.9. Với mặc định 0.99, mô hình train tốt nhưng khi tự sinh chuỗi lại bỏ qua ảnh.
+- First layer: 3×3 conv, 64 channels, BN, ReLU, 2×2 max pooling.
+- 4 dense blocks, each with 4 layers of BN–ReLU–1×1 conv (4g channels)–BN–ReLU–3×3 conv (g channels), with growth rate g of 16, 32, 32, 32 respectively. Each layer receives the features of all previous layers, which keeps small details such as superscripts and subscripts.
+- Between blocks there is only BN and max pooling (2,2), (2,1), (1,2). The image is downsampled by exactly 8, giving an 8×40 grid with 64 + 4·(16+32+32+32) = 512 channels.
+- The grid is flattened into 320 vectors, projected to 512 dimensions, and added to learned position vectors.
+- All BN layers use momentum 0.9. With the default 0.99, the model trains well but ignores the image when it generates sequences on its own.
 
-**Decoder LSTM** 512 chiều, embedding 256 chiều. Trạng thái đầu lấy từ trung bình 320 vector ảnh. Bản **GRU** thay LSTM bằng GRU cùng kích thước (chỉ có trạng thái h, không có c), ít tham số hơn: 3.525.311 (không attention) và 3.787.456 (attention).
+**LSTM decoder** with 512 units and 256-dimensional embeddings. The initial state comes from the mean of the 320 image vectors. The **GRU** version replaces the LSTM with a GRU of the same size (only an h state, no c state) and has fewer parameters: 3,525,311 (without attention) and 3,787,456 (with attention).
 
-- **Model 1** (4.180.159 tham số): không attention, decoder chỉ thấy ảnh qua trạng thái đầu.
-- **Model 2** (4.442.304 tham số): ở mỗi bước, attention kiểu Luong (tích vô hướng, có hệ số scale học được) tính trọng số trên 320 vector ảnh. Vector ngữ cảnh được nối với đầu ra LSTM, qua Dense tanh 512 rồi softmax trên 511 token. Không dùng Bahdanau vì `AdditiveAttention` của Keras tạo mảng batch×151×320×512, khoảng 6 GB với batch 64.
+- **Model 1** (4,180,159 parameters): no attention; the decoder sees the image only through its initial state.
+- **Model 2** (4,442,304 parameters): at each step, Luong-style attention (dot product with a learned scale factor) computes weights over the 320 image vectors. The context vector is concatenated with the LSTM output, passed through a 512-unit tanh Dense layer, then a softmax over 511 tokens. Bahdanau attention is not used because Keras's `AdditiveAttention` creates a batch×151×320×512 array, about 6 GB at batch size 64.
 
-**Train** bằng teacher forcing, cross-entropy bỏ qua `<pad>`, Adam 1e-3, batch 64, tối đa 20 epoch, seed 42. Learning rate giảm một nửa khi `val_loss` không giảm sau 1 epoch (tối thiểu 1e-5). Dừng khi `val_loss` không giảm sau 3 epoch, giữ trọng số có `val_loss` thấp nhất. **Sinh chuỗi** tối đa 151 bước, bằng greedy (mỗi bước chọn token có xác suất cao nhất) hoặc beam search (mỗi bước giữ k chuỗi có tổng log-xác suất cao nhất, cuối cùng chọn chuỗi có log-xác suất trung bình mỗi token cao nhất để không thiên vị chuỗi ngắn).
+**Training** uses teacher forcing, cross-entropy that ignores `<pad>`, Adam 1e-3, batch size 64, at most 20 epochs, seed 42. The learning rate is halved when `val_loss` does not improve for 1 epoch (minimum 1e-5). Training stops when `val_loss` does not improve for 3 epochs, keeping the weights with the lowest `val_loss`. **Decoding** runs for at most 151 steps, with greedy search (pick the most likely token at each step) or beam search (keep the k sequences with the highest total log-probability at each step, then pick the sequence with the highest average log-probability per token so that short sequences are not favored).
 
-## Đánh giá
+## Evaluation
 
-Đầu ra là chuỗi token chứ không phải số, nên dùng các chỉ số chuẩn của bài toán ảnh sang LaTeX thay cho R², NSE, MAE, RMSE. Cả ba tính trên chuỗi mô hình tự sinh, theo token, 1 là hoàn hảo:
+The output is a token sequence rather than a number, so the standard image-to-LaTeX metrics are used instead of R², NSE, MAE and RMSE. All three are computed at the token level on sequences the model generates on its own; 1 is perfect:
 
-| Chỉ số | Công thức | Ý nghĩa |
+| Metric | Formula | Meaning |
 |---|---|---|
-| Exact match | $\frac{1}{N}\sum_i \mathbb{1}[\hat y_i = y_i]$ | % công thức đúng hoàn toàn |
-| BLEU-4 | $BP \cdot \exp\big(\tfrac14\sum_{n=1}^{4}\log p_n\big)$ | $p_n$: tỉ lệ n-gram dự đoán có trong đáp án, tính trên cả tập. $BP = 1$ nếu tổng độ dài dự đoán $c$ lớn hơn của đáp án $r$, ngược lại $e^{1-r/c}$ |
-| Edit similarity | $1-\sum_i ED(y_i,\hat y_i) / \sum_i \max(\lvert y_i\rvert,\lvert \hat y_i\rvert)$ | $ED$: số token phải thêm, xoá hoặc thay (Levenshtein) |
+| Exact match | $\frac{1}{N}\sum_i \mathbb{1}[\hat y_i = y_i]$ | % of formulas that are fully correct |
+| BLEU-4 | $BP \cdot \exp\big(\tfrac14\sum_{n=1}^{4}\log p_n\big)$ | $p_n$: fraction of predicted n-grams found in the reference, computed over the whole set. $BP = 1$ if the total predicted length $c$ is greater than the reference length $r$, otherwise $e^{1-r/c}$ |
+| Edit similarity | $1-\sum_i ED(y_i,\hat y_i) / \sum_i \max(\lvert y_i\rvert,\lvert \hat y_i\rvert)$ | $ED$: number of tokens to insert, delete or substitute (Levenshtein) |
 
-Exact match theo chuỗi token thấp hơn thực tế vì một công thức có thể viết nhiều cách, ví dụ `\qquad` và bảy lần `\;`, hoặc cặp `{ }` thừa bao ngoài, hiển thị giống hệt nhau.
+Token-level exact match is lower than the real accuracy, because one formula can be written in several ways that render identically, for example `\qquad` and seven `\;`, or a redundant outer `{ }` pair.
 
-## Kết quả
+## Results
 
-Kết quả khi train (tập val, teacher forcing, chỉ để theo dõi):
+Training results (val set, teacher forcing, for monitoring only):
 
-| | Epoch tốt nhất | `val_loss` | Độ chính xác từng token |
+| | Best epoch | `val_loss` | Token accuracy |
 |---|---|---|---|
-| Model 1: DenseNet + LSTM | 20/20 | 1,016 | 73,6% |
-| Model 1: DenseNet + GRU | 20/20 | 1,024 | 73,5% |
-| Model 2: DenseNet + LSTM + attention | 13/16 (dừng sớm) | 0,138 | 96,5% |
-| Model 2: DenseNet + GRU + attention | 10/13 (dừng sớm) | 0,137 | 96,5% |
+| Model 1: DenseNet + LSTM | 20/20 | 1.016 | 73.6% |
+| Model 1: DenseNet + GRU | 20/20 | 1.024 | 73.5% |
+| Model 2: DenseNet + LSTM + attention | 13/16 (early stopped) | 0.138 | 96.5% |
+| Model 2: DenseNet + GRU + attention | 10/13 (early stopped) | 0.137 | 96.5% |
 
-Hai bản Model 1 đến epoch 20 vẫn còn giảm chậm, loss train và val đều cao (khoảng 0,8 và 1,0): mô hình chưa học đủ (underfit). Hai bản Model 2 thì từ khoảng epoch 10, loss train vẫn giảm còn `val_loss` đi ngang (ở epoch tốt nhất, bản LSTM có loss train 0,055 so với val 0,138): khoảng cách train–val rộng dần, nhưng `val_loss` không tăng trở lại nên nhóm coi là chấp nhận được; dừng sớm đã giữ trọng số của epoch có `val_loss` thấp nhất. Bản GRU đạt mức tương đương bản LSTM nhưng sớm hơn 3 epoch.
+Both Model 1 versions are still improving slowly at epoch 20, with high train and val loss (about 0.8 and 1.0): the model underfits. For both Model 2 versions, from around epoch 10 the train loss keeps falling while `val_loss` levels off (at the best epoch, the LSTM version has a train loss of 0.055 against 0.138 on val): the train–val gap widens, but `val_loss` does not rise again, so the team considers it acceptable; early stopping kept the weights from the epoch with the lowest `val_loss`. The GRU version reaches a similar level to the LSTM version, 3 epochs earlier.
 
-**Kết quả cuối trên tập test** (6.788 ảnh):
+**Final results on the test set** (6,788 images):
 
-| | Sinh chuỗi | Exact match | BLEU-4 | Edit similarity |
+| | Decoding | Exact match | BLEU-4 | Edit similarity |
 |---|---|---|---|---|
-| Model 1: DenseNet + LSTM | greedy | 0,9% | 0,392 | 0,435 |
-| | beam 5 | 1,1% | 0,402 | 0,446 |
-| Model 1: DenseNet + GRU | greedy | 0,8% | 0,401 | 0,445 |
-| | beam 5 | 1,0% | 0,409 | 0,452 |
-| Model 2: DenseNet + LSTM + attention | greedy | 40,0% | 0,892 | 0,917 |
-| | beam 5 | **40,9%** | **0,896** | **0,926** |
-| Model 2: DenseNet + GRU + attention | greedy | 39,5% | 0,889 | 0,914 |
-| | beam 5 | 40,7% | 0,895 | 0,924 |
+| Model 1: DenseNet + LSTM | greedy | 0.9% | 0.392 | 0.435 |
+| | beam 5 | 1.1% | 0.402 | 0.446 |
+| Model 1: DenseNet + GRU | greedy | 0.8% | 0.401 | 0.445 |
+| | beam 5 | 1.0% | 0.409 | 0.452 |
+| Model 2: DenseNet + LSTM + attention | greedy | 40.0% | 0.892 | 0.917 |
+| | beam 5 | **40.9%** | **0.896** | **0.926** |
+| Model 2: DenseNet + GRU + attention | greedy | 39.5% | 0.889 | 0.914 |
+| | beam 5 | 40.7% | 0.895 | 0.924 |
 
-Nhận xét:
+Observations:
 
-- **Attention là yếu tố quyết định.** Không có attention, decoder chỉ thấy ảnh qua trạng thái đầu nên gần như không sinh đúng công thức nào (khoảng 1%), edit similarity khoảng 0,44. Có attention, exact match lên khoảng 40% và edit similarity khoảng 0,92.
-- **LSTM và GRU gần như ngang nhau.** Chênh lệch dưới 0,5 điểm % exact match và không quá 0,01 BLEU-4 / edit similarity: bản LSTM nhỉnh hơn ở Model 2, bản GRU nhỉnh hơn ở Model 1. Mức chênh này quá nhỏ để kết luận bên nào tốt hơn. GRU ít tham số hơn (3,79 triệu so với 4,44 triệu ở Model 2) và đạt `val_loss` tốt nhất sớm hơn 3 epoch.
-- **Beam 5 tốt hơn greedy ở cả 4 mô hình, cả 3 chỉ số.** Với Model 2, exact match tăng 0,9 (LSTM) và 1,1 (GRU) điểm %. Đổi lại, beam chậm hơn khoảng 3,5 lần.
-- **Công thức càng dài càng khó.** Exact match của Model 2 (LSTM, greedy) giảm từ 65% (1–20 token) xuống 3% (trên 100 token), nhưng edit similarity chỉ giảm từ 0,92 xuống 0,78: công thức dài vẫn đúng phần lớn, chỉ khó đúng hoàn toàn.
+- **Attention is the deciding factor.** Without attention, the decoder sees the image only through its initial state, so it gets almost no formula fully right (about 1%), with an edit similarity of about 0.44. With attention, exact match rises to about 40% and edit similarity to about 0.92.
+- **LSTM and GRU are almost equal.** The gap is under 0.5 percentage points of exact match and at most 0.01 BLEU-4 / edit similarity: LSTM is slightly ahead in Model 2, GRU slightly ahead in Model 1. This gap is too small to say which is better. GRU has fewer parameters (3.79 million vs. 4.44 million in Model 2) and reaches its best `val_loss` 3 epochs earlier.
+- **Beam 5 beats greedy for all 4 models on all 3 metrics.** For Model 2, exact match rises by 0.9 (LSTM) and 1.1 (GRU) percentage points. In return, beam search is about 3.5 times slower.
+- **Longer formulas are harder.** Exact match of Model 2 (LSTM, greedy) drops from 65% (1–20 tokens) to 3% (over 100 tokens), but edit similarity only drops from 0.92 to 0.78: long formulas are still mostly right, just rarely fully right.
 
-Cấu hình tốt nhất: Model 2 (DenseNet + LSTM + attention) với beam 5. Hình cho báo cáo: `artifacts/figures/` (`training_curves.png`, `attention_map_*.png`).
+Best configuration: Model 2 (DenseNet + LSTM + attention) with beam 5. Report figures: `task3_im2latex/artifacts/figures/` (`training_curves.png`, `attention_map_*.png`).
 
-## Tài liệu tham khảo
+## References
 
 - Y. Deng, A. Kanervisto, J. Ling, A. M. Rush. *Image-to-Markup Generation with Coarse-to-Fine Attention*. ICML 2017. [arXiv:1609.04938](https://arxiv.org/abs/1609.04938)
 - J. Zheng, Z. Zhou, Z. Hu. *Image To LaTeX: A Neural Network Approach*. Poster, Stanford University.
